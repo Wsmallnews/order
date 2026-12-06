@@ -52,6 +52,13 @@ class OrderCreate
 
     public string $request_identify = '';
 
+    /**
+     * Data space of the order (order, items and action log share it); bound by the caller, no default.
+     *
+     * @var array{scope_type: string, scope_id: int}|null
+     */
+    protected ?array $scopeable = null;
+
     public function __construct(string $order_type, ?HasSnIdentifiable $buyer = null)
     {
         $this->order_type = $order_type;
@@ -64,6 +71,18 @@ class OrderCreate
 
         // 生成本次请求唯一标识
         $this->request_identify = md5(client_unique() . ':' . time() . ':' . ($this->buyer ? $this->buyer->getMorphClass() . ':' . $this->buyer->getKey() : 'anonymous:0') . ':' . json_encode($params));
+
+        return $this;
+    }
+
+    /**
+     * Bind the data space: a frontend component passes getScopeable(), other callers pass their site's scope.
+     *
+     * @param  array{scope_type: string, scope_id: int}  $scopeable
+     */
+    public function forScopeable(array $scopeable): static
+    {
+        $this->scopeable = $scopeable;
 
         return $this;
     }
@@ -177,12 +196,16 @@ class OrderCreate
      */
     protected function bootRocket(): void
     {
-        $this->rocket = (new OrderRocket)->setRadars([
-            OrderRocket::RADAR_BUYER => $this->buyer,
-            OrderRocket::RADAR_CALC_TYPE => $this->calc_type,
-            OrderRocket::RADAR_REQUEST_IDENTIFY => $this->request_identify,
-            OrderRocket::RADAR_ORDER_TYPE => $this->order_type,
-        ])->setParams($this->params);
+        $this->rocket = (new OrderRocket)
+            ->setRadar([
+                OrderRocket::RADAR_BUYER => $this->buyer,
+                OrderRocket::RADAR_CALC_TYPE => $this->calc_type,
+                OrderRocket::RADAR_REQUEST_IDENTIFY => $this->request_identify,
+                OrderRocket::RADAR_ORDER_TYPE => $this->order_type,
+                OrderRocket::RADAR_SCOPEABLE => $this->scopeable,
+                OrderRocket::RADAR_TENANT_ID => current_tenant()?->getKey(),
+            ])
+            ->setParams($this->params);
     }
 
     /**
@@ -208,8 +231,13 @@ class OrderCreate
 
         $order = new Order;
 
-        $order->scope_type = $this->params['scope_type'];
-        $order->scope_id = $this->params['scope_id'];
+        $scopeable = $rocket->getScopeable();
+
+        $order->scope_type = $scopeable['scope_type'];
+        $order->scope_id = $scopeable['scope_id'];
+
+        $order->team_id = $rocket->getTenantId();
+
         $order->type = $this->order_type;
         $order->currency = $currency;       // 交易币种创建时快照
 

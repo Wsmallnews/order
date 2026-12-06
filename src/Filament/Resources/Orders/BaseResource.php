@@ -7,13 +7,17 @@ use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use UnitEnum;
 use Wsmallnews\Order\Filament\Resources\Orders\Schemas\OrderForm;
 use Wsmallnews\Order\Filament\Resources\Orders\Tables\OrdersTable;
 use Wsmallnews\Order\Support\Utils;
+use Wsmallnews\Support\Filament\Resources\Concerns\ScopedQueries;
 
 abstract class BaseResource extends Resource
 {
+    use ScopedQueries;
+
     protected static string | BackedEnum | null $navigationIcon = Heroicon::OutlinedShoppingBag;
 
     protected static string | BackedEnum | null $activeNavigationIcon = Heroicon::ShoppingBag;
@@ -57,5 +61,10 @@ abstract class BaseResource extends Resource
     public static function table(Table $table): Table
     {
         return OrdersTable::configure($table);
+    }
+
+    public static function getEloquentQuery(): Builder
+    {
+        return static::applyScopeToQuery(parent::getEloquentQuery());
     }
 }

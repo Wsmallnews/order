@@ -2,10 +2,12 @@
 
 namespace Wsmallnews\Order\Models;
 
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Wsmallnews\Order\Enums;
 use Wsmallnews\Support\Casts\MoneyCast;
 use Wsmallnews\Support\Models\SupportModel;
+use Wsmallnews\Support\Support\Utils as SupportUtils;
 
 class OrderItem extends SupportModel
 {
@@ -66,5 +68,10 @@ class OrderItem extends SupportModel
     public function buyer(): MorphTo
     {
         return $this->morphTo();
+    }
+
+    public function team(): BelongsTo
+    {
+        return $this->belongsTo(SupportUtils::getTenantModel());
     }
 }

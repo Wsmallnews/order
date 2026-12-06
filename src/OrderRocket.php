@@ -2,20 +2,17 @@
 
 namespace Wsmallnews\Order;
 
+use Wsmallnews\Order\Exceptions\OrderException;
 use Wsmallnews\Support\Contracts\HasSnIdentifiable;
 use Wsmallnews\Support\Rocket;
 
 /**
- * 订单管道数据总线。
- *
- * 金额纪律（货币规范）：radars/buyInfo 中的金额一律整数分（int），
- * 累加走 radarAdditionMinor；模型金额赋值在落单处统一 fromMinor。
+ * Data bus of the order pipeline: pipes read every piece of context from here, never from params.
+ * Amounts in radars are integer minor units; convert with fromMinor only when assigning to a model.
  */
 class OrderRocket extends Rocket
 {
-    /**
-     * Radar key 常量：管道间传值的定位锚（裸字符串 key 是拼错重灾区）
-     */
+    /** Radar keys: named anchors so no pipe types a bare key. */
     public const RADAR_BUYER = 'buyer';
 
     public const RADAR_CALC_TYPE = 'calc_type';
@@ -30,44 +27,33 @@ class OrderRocket extends Rocket
 
     public const RADAR_ORDER_ITEMS = 'order_items';
 
-    /**
-     * 获取当前购买者（身份统一约束 HasSnIdentifiable；morph 原生 getMorphClass/getKey）
-     */
+    public const RADAR_SCOPEABLE = 'scopeable';
+
+    public const RADAR_TENANT_ID = 'tenant_id';
+
     public function getBuyer(): ?HasSnIdentifiable
     {
         return $this->getRadar(self::RADAR_BUYER);
     }
 
-    /**
-     * 设置当前购买者
-     */
-    public function setBuyer(?HasSnIdentifiable $buyer): Rocket
+    public function setBuyer(?HasSnIdentifiable $buyer): static
     {
-        $this->mergeRadars([self::RADAR_BUYER => $buyer]);
-
-        return $this;
+        return $this->setRadar(self::RADAR_BUYER, $buyer);
     }
 
-    /**
-     * 获取当前计算类型（calc=试算，create=落单）
-     */
+    /** calc = preview on the confirm page, create = real order. */
     public function getCalcType(): string
     {
         return $this->getRadar(self::RADAR_CALC_TYPE, 'calc');
     }
 
-    /**
-     * 设置当前计算类型
-     */
-    public function setCalcType(string $calcType): Rocket
+    public function setCalcType(string $calcType): static
     {
-        $this->mergeRadars([self::RADAR_CALC_TYPE => $calcType]);
-
-        return $this;
+        return $this->setRadar(self::RADAR_CALC_TYPE, $calcType);
     }
 
     /**
-     * 获取relate列表
+     * @return array<int, array<string, mixed>>
      */
     public function getRelateItems(): array
     {
@@ -75,31 +61,58 @@ class OrderRocket extends Rocket
     }
 
     /**
-     * 设置 relate 列表
-     *
      * @param  array<int, array<string, mixed>>  $relateItems
      */
-    public function setRelateItems(array $relateItems): Rocket
+    public function setRelateItems(array $relateItems): static
     {
-        $this->mergeRadars([self::RADAR_RELATE_ITEMS => $relateItems]);
-
-        return $this;
+        return $this->setRadar(self::RADAR_RELATE_ITEMS, $relateItems);
     }
 
     /**
-     * 累加 radar 中的金额字段（整数分口径）
+     * @param  array{scope_type: string, scope_id: int}  $scopeable
      */
-    public function radarAdditionMinor(string $field, int $minor): Rocket
+    public function setScopeable(array $scopeable): static
     {
-        $current = (int) $this->getRadar($field, 0);
-        $this->setRadar($field, $current + $minor);
-
-        return $this;
+        return $this->setRadar(self::RADAR_SCOPEABLE, $scopeable);
     }
 
     /**
-     * 读取 radar 金额字段为整数分
+     * Data space of the order (order, items and action log share it); fails closed, no default scope.
+     *
+     * @return array{scope_type: string, scope_id: int}
      */
+    public function getScopeable(): array
+    {
+        $scopeable = $this->getRadar(self::RADAR_SCOPEABLE);
+
+        if (! is_array($scopeable) || blank($scopeable['scope_type'] ?? null) || ! array_key_exists('scope_id', $scopeable)) {
+            throw new OrderException('Order scopeable is missing: bind it with OrderCreate::forScopeable() before running the pipeline.');
+        }
+
+        return [
+            'scope_type' => (string) $scopeable['scope_type'],
+            'scope_id' => (int) $scopeable['scope_id'],
+        ];
+    }
+
+    public function setTenantId(?int $tenantId): static
+    {
+        return $this->setRadar(self::RADAR_TENANT_ID, $tenantId);
+    }
+
+    /** Tenant the order rows belong to; null = platform row. */
+    public function getTenantId(): ?int
+    {
+        $tenantId = $this->getRadar(self::RADAR_TENANT_ID);
+
+        return $tenantId === null ? null : (int) $tenantId;
+    }
+
+    public function radarAdditionMinor(string $field, int $minor): static
+    {
+        return $this->setRadar($field, $this->radarMinor($field) + $minor);
+    }
+
     public function radarMinor(string $field): int
     {
         return (int) $this->getRadar($field, 0);

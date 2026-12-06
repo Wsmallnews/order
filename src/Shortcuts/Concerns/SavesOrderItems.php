@@ -29,8 +29,7 @@ trait SavesOrderItems
         $order = $rocket->getRadar(OrderRocket::RADAR_ORDER);
         $buyer = $rocket->getBuyer();
 
-        $scopeType = $rocket->getParam('scope_type', 'default');
-        $scopeId = (int) $rocket->getParam('scope_id', 0);
+        $scopeable = $rocket->getScopeable();
 
         $currency = $order->currency ?: sn_money()->defaultCurrency();
         $orderItemModel = Utils::getOrderItemModel();
@@ -38,8 +37,9 @@ trait SavesOrderItems
         foreach ($payloads['relate_items'] as $relateItem) {
             $orderItem = new $orderItemModel;
 
-            $orderItem->scope_type = $scopeType;
-            $orderItem->scope_id = $scopeId;
+            $orderItem->team_id = $rocket->getTenantId();
+            $orderItem->scope_type = $scopeable['scope_type'];
+            $orderItem->scope_id = $scopeable['scope_id'];
             $orderItem->order_id = $order->id;
             $orderItem->buyer_type = $buyer ? $buyer->getMorphClass() : 'anonymous';
             $orderItem->buyer_id = $buyer ? $buyer->getKey() : 0;

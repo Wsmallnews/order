@@ -16,6 +16,10 @@ return [
         'remark_placeholder' => 'Message to seller (optional)',
     ],
 
+    'payable' => [
+        'title' => 'Order :sn',
+    ],
+
     'order_status' => [
         'closed' => 'Closed',
         'unpaid' => 'Awaiting Payment',

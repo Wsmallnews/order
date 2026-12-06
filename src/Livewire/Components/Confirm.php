@@ -68,14 +68,16 @@ class Confirm extends Base implements HasActions
      */
     protected function syncOrderParams(): void
     {
-        $this->orderCreate->setParams([
-            ...$this->getScopeable(),
-            'relate_items' => $this->relateItems,
-            'address_id' => $this->addressId,
-            'remark' => $this->remark,
-            'from' => $this->from,
-            'platform' => $this->platform,
-        ]);
+        // The data space goes to the engine explicitly; it is not an order parameter.
+        $this->orderCreate
+            ->forScopeable($this->getScopeable())
+            ->setParams([
+                'relate_items' => $this->relateItems,
+                'address_id' => $this->addressId,
+                'remark' => $this->remark,
+                'from' => $this->from,
+                'platform' => $this->platform,
+            ]);
     }
 
     /**

@@ -30,7 +30,7 @@ class Start implements CalcPipeInterface
     public function calc(OrderRocket $rocket, Closure $next): OrderRocket
     {
         // ============================== 前置：结构初始化 ==============================
-        $rocket->mergeRadars([
+        $rocket->setRadar([
             'original_amount_fields' => [],
             'amount_fields' => [],
             'discount_fields' => [],

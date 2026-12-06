@@ -16,6 +16,11 @@ return [
         'remark_placeholder' => '给商家留言（选填）',
     ],
 
+    // 支付包收银台与渠道账单上的订单标题
+    'payable' => [
+        'title' => '订单 :sn',
+    ],
+
     'order_status' => [
         'closed' => '交易关闭',
         'unpaid' => '等待支付',

@@ -5,8 +5,7 @@ namespace Wsmallnews\Order;
 use Carbon\Carbon;
 use Wsmallnews\Order\Models\Order as OrderModel;
 use Wsmallnews\Order\Models\OrderAction as OrderActionModel;
-use Wsmallnews\Pay\Models\PayRecord;
-use Wsmallnews\Pay\Models\PayRefund;
+use Wsmallnews\Pay\Data\RefundApplied;
 
 class OrderOperate
 {
@@ -65,24 +64,17 @@ class OrderOperate
     }
 
     /**
-     * 检测并支付 订单剩余应支付金额
+     * 订单已支付：剩余应付清零，订单与明细流转支付状态
+     *
+     * 由 Order::acceptPayment() 在支付结算事务内调用（订单行已加锁），重复调用直接返回。
      */
     public function checkAndPaid(): OrderModel
     {
-        $paid_fee = $this->order->getPaidFee(true);    // 加锁读获取已支付金额（整数分）
-
-        // 剩余应支付金额（整数分；金额赋值走 Money 对象，防 cast 标量按元解析错账）
-        $remain_pay_fee = max(0, sn_money()->minor(sn_money()->subtract($this->order->pay_fee, $paid_fee)));
-
-        if ($remain_pay_fee > 0) {
-            // 订单部分支付
-            $this->order->remain_pay_fee = sn_money()->fromMinor($remain_pay_fee, $this->order->getPayCurrency());
-            $this->order->save();
-
+        if ($this->order->isPaid()) {
             return $this->order;
         }
 
-        // 订单已支付
+        // 剩余应支付金额（金额赋值走 Money 对象，防 cast 标量按元解析错账）
         $this->order->remain_pay_fee = sn_money()->fromMinor(0, $this->order->getPayCurrency());
         $this->order->paid_at = Carbon::now();
         $this->order->pay_status = Enums\Order\PayStatus::Paid;
@@ -105,23 +97,13 @@ class OrderOperate
     }
 
     /**
-     * 退款成功回调：按支付单累计退款额判定部分/全额，联动订单与明细退款状态
+     * 退款成功：按订单全部已收款的退款进度判定部分/全额，联动订单与明细退款状态
      *
-     * 注意：RefundSucceeded 事件在 pay 包累计 refunded_fee 写库之前触发，
-     * 判定需自行加上本次退款单金额（$refund 参数的用途）。
-     *
-     * @param  PayRecord  $payRecord  支付单（refunded_fee 为事件时点累计，未含本次）
-     * @param  PayRefund  $refund  本次退款单
+     * 由 Order::acceptRefund() 在退款结算事务内调用；$refundState 的金额是订单维度的累计。
      */
-    public function refunded($payRecord, $refund = null): OrderModel
+    public function refunded(RefundApplied $refundState): OrderModel
     {
-        $payFee = (int) sn_money()->minor($payRecord->pay_fee);
-
-        // 事件时点累计 + 本次退款额 = 真实累计退款
-        $refundedFee = (int) sn_money()->minor($payRecord->refunded_fee)
-            + (int) sn_money()->minor($refund?->refund_fee ?? 0);
-
-        $isFullRefund = $payFee > 0 && $refundedFee >= $payFee;
+        $isFullRefund = $refundState->isFullyRefunded();
 
         $this->order->refund_status = $isFullRefund
             ? Enums\Order\RefundStatus::Refunded

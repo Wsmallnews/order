@@ -2,8 +2,10 @@
 
 namespace Wsmallnews\Order\Models;
 
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Wsmallnews\Order\Enums;
 use Wsmallnews\Support\Models\SupportModel;
+use Wsmallnews\Support\Support\Utils as SupportUtils;
 
 class OrderAction extends SupportModel
 {
@@ -28,6 +30,7 @@ class OrderAction extends SupportModel
 
         $action = new self;
 
+        $action->team_id = $order->team_id;
         $action->scope_type = $order->scope_type;
         $action->scope_id = $order->scope_id;
         $action->order_id = $order->id;
@@ -48,5 +51,10 @@ class OrderAction extends SupportModel
         $action->save();
 
         return $action;
+    }
+
+    public function team(): BelongsTo
+    {
+        return $this->belongsTo(SupportUtils::getTenantModel());
     }
 }
